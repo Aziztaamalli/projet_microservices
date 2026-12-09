@@ -1,0 +1,7 @@
+# Module: gateway. Files that Docker must NOT send to the build.
+# They are build results or editor settings: useless in the image and they slow the build.
+target/
+.idea/
+.vscode/
+*.iml
+.mvn/wrapper/maven-wrapper.jar

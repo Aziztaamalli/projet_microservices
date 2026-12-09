@@ -1,0 +1,137 @@
+# File    : docker-compose.yml
+# Where   : root of the project (used by all modules)
+# Role    : Starts the whole project with one command: Eureka, two copies of candidat-service,
+#           gestion-reservation and the gateway.
+
+# The list of containers to run.
+services:
+  # The registry. It must be ready first, because the others write themselves into it.
+  eureka-server:
+    # The image to run, built from eurekaServer/Dockerfile.
+    image: ms-eureka-server:1.0
+    # A fixed container name. Other containers use it as a network address.
+    container_name: eureka-server
+    # Open ports to your computer.
+    ports:
+      # computer port : container port. Lets your browser see the Eureka page.
+      - "8761:8761"
+    # The private network this container joins.
+    networks:
+      - ms-net
+    # A regular test that tells Docker whether Eureka is really ready, not only started.
+    healthcheck:
+      # Ask the health page with wget. --spider checks the page without downloading it.
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8761/actuator/health"]
+      # Test every 10 seconds.
+      interval: 10s
+      # A test that takes more than 5 seconds counts as failed.
+      timeout: 5s
+      # After 10 failures in a row, the container is marked unhealthy.
+      retries: 10
+      # Failures during the first 30 seconds do not count, to give Java time to start.
+      start_period: 30s
+
+  # First copy of the candidate service.
+  candidat-service-1:
+    # Both copies use the same image.
+    image: ms-candidat-service:1.0
+    # The container name.
+    container_name: candidat-service-1
+    # The machine name inside the container, so /api/instance shows it instead of a random code.
+    hostname: candidat-service-1
+    # No "ports": only the other containers can reach it. Clients must go through the gateway.
+    networks:
+      - ms-net
+    # Start order.
+    depends_on:
+      eureka-server:
+        # Wait until the Eureka health test passes.
+        condition: service_healthy
+    # Environment variables. They replace values of application.properties without changing the file.
+    environment:
+      # Inside Docker, "localhost" means the container itself, so we use the name eureka-server.
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+      # Write the name in Eureka, not the IP address.
+      - EUREKA_INSTANCE_PREFER_IP_ADDRESS=false
+      # The name that other services use to reach this copy.
+      - EUREKA_INSTANCE_HOSTNAME=candidat-service-1
+
+  # Second copy of the candidate service, to share the load. It has its own in-memory database.
+  candidat-service-2:
+    # Same image as the first copy.
+    image: ms-candidat-service:1.0
+    # The container name.
+    container_name: candidat-service-2
+    # The machine name shown by /api/instance. It differs from copy 1.
+    hostname: candidat-service-2
+    # Join the private network. No port is opened to your computer.
+    networks:
+      - ms-net
+    # Start order.
+    depends_on:
+      eureka-server:
+        # Wait until Eureka is healthy.
+        condition: service_healthy
+    # Same variables as copy 1, with its own name.
+    environment:
+      # Where Eureka is inside Docker.
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+      # Write the name in Eureka, not the IP address.
+      - EUREKA_INSTANCE_PREFER_IP_ADDRESS=false
+      # The name of this copy.
+      - EUREKA_INSTANCE_HOSTNAME=candidat-service-2
+
+  # The reservation service. It calls candidat-service with Feign.
+  gestion-reservation:
+    # The image built from gestion-reservation/Dockerfile.
+    image: ms-gestion-reservation:1.0
+    # The container name.
+    container_name: gestion-reservation
+    # Join the private network. It is reached only through the gateway.
+    networks:
+      - ms-net
+    # Start order.
+    depends_on:
+      eureka-server:
+        # Wait until Eureka is healthy.
+        condition: service_healthy
+      candidat-service-1:
+        # Only wait for the container to start. This does not mean the app inside is ready.
+        condition: service_started
+      candidat-service-2:
+        # Same for the second copy.
+        condition: service_started
+    # Settings given to the container.
+    environment:
+      # Where Eureka is inside Docker.
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+
+  # The front door of the project.
+  gateway:
+    # The image built from gateway/Dockerfile.
+    image: ms-gateway:1.0
+    # The container name.
+    container_name: gateway
+    # Open a port to your computer.
+    ports:
+      # Clients call http://localhost:9000.
+      - "9000:9000"
+    # Join the same network, to reach the services.
+    networks:
+      - ms-net
+    # Start order.
+    depends_on:
+      eureka-server:
+        # Wait until Eureka is healthy.
+        condition: service_healthy
+    # Settings given to the container.
+    environment:
+      # Where Eureka is inside Docker.
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+
+# The networks used above.
+networks:
+  # A private network where containers find each other by name.
+  ms-net:
+    # "bridge" is the normal Docker network type for containers on one computer.
+    driver: bridge

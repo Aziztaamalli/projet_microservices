@@ -1,0 +1,44 @@
+# Build outputs
+**/target/
+**/build/
+**/*.class
+
+# IDE files
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.project
+.classpath
+.settings/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Spring Boot H2 (just in case)
+*.mv.db
+*.trace.db
+
+# Env / secrets
+.env
+.env.local
+*.key
+*.pem
+secrets/
+
+# Maven wrapper logs
+.mvn/wrapper/maven-wrapper.jar.log
+
+# Docker local overrides
+docker-compose.override.yml
+
+# Spring Boot runtime error dumps
+run.err
+hs_err_pid*.log
+replay_pid*.log
